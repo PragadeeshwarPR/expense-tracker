@@ -1,0 +1,143 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Brand palette (do not extend with unrelated hues):
+ *   Yellow #FACC15 · Charcoal #171717 · White #FFFFFF · Soft grey #E5E7EB · Secondary text #737373
+ * Neutral steps below are tints/shades of charcoal & grey. `positive`/`negative` are semantic
+ * money colours (income / expense) used only for numbers and small indicators.
+ */
+:root {
+  --radius: 0.875rem;
+
+  --background: #f7f7f8;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #facc15;
+  --primary-foreground: #171717;
+  --secondary: #f1f2f4;
+  --secondary-foreground: #171717;
+  --muted: #f1f2f4;
+  --muted-foreground: #737373;
+  --accent: #fef9c3;
+  --accent-foreground: #171717;
+  --destructive: #dc2626;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: #facc15;
+
+  --positive: #15803d;
+  --negative: #dc2626;
+
+  --sidebar: #171717;
+  --sidebar-foreground: #ffffff;
+  --sidebar-muted: #a3a3a3;
+  --sidebar-accent: #262626;
+  --sidebar-border: #262626;
+
+  --shadow-card: 0 1px 2px rgb(23 23 23 / 0.04), 0 4px 16px -4px rgb(23 23 23 / 0.08);
+}
+
+.dark {
+  --background: #0d0d0d;
+  --foreground: #ffffff;
+  --card: #171717;
+  --card-foreground: #ffffff;
+  --popover: #1c1c1c;
+  --popover-foreground: #ffffff;
+  --primary: #facc15;
+  --primary-foreground: #171717;
+  --secondary: #222222;
+  --secondary-foreground: #ffffff;
+  --muted: #222222;
+  /* #737373 fails contrast on charcoal; a lighter tint of the same grey keeps AA. */
+  --muted-foreground: #a3a3a3;
+  --accent: #2a2610;
+  --accent-foreground: #facc15;
+  --destructive: #f87171;
+  --border: #2a2a2a;
+  --input: #2f2f2f;
+  --ring: #facc15;
+
+  --positive: #4ade80;
+  --negative: #f87171;
+
+  --sidebar: #111111;
+  --sidebar-foreground: #ffffff;
+  --sidebar-muted: #a3a3a3;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-border: #1f1f1f;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-card: var(--shadow-card);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  /* Money and figures line up in columns. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
