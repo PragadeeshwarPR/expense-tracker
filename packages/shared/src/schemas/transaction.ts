@@ -5,20 +5,23 @@ import { amountMinorSchema, isoDateSchema, objectIdSchema, paginationQuerySchema
 
 const trimmed = (max: number) => z.string().trim().max(max);
 
-export const transactionCreateSchema = z.object({
+/** Default-free shape: PATCH schemas derive from this so `.partial()` can't inject defaults. */
+const transactionShape = z.object({
   type: z.enum(TRANSACTION_TYPES),
   amountMinor: amountMinorSchema,
   date: isoDateSchema,
   description: trimmed(200).min(1, 'Description is required'),
   categoryId: objectIdSchema,
-  paymentMethod: z.enum(PAYMENT_METHODS).default('upi'),
+  paymentMethod: z.enum(PAYMENT_METHODS),
   merchantName: trimmed(120).optional(),
   notes: trimmed(1000).optional(),
   tags: z.array(trimmed(30).min(1)).max(10).optional(),
 });
+
+export const transactionCreateSchema = transactionShape.extend({ paymentMethod: z.enum(PAYMENT_METHODS).default('upi') });
 export type TransactionCreateInput = z.infer<typeof transactionCreateSchema>;
 
-export const transactionUpdateSchema = transactionCreateSchema
+export const transactionUpdateSchema = transactionShape
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type TransactionUpdateInput = z.infer<typeof transactionUpdateSchema>;
@@ -49,6 +52,7 @@ export type TransactionDTO = {
   notes?: string;
   tags: string[];
   source: { adapter: (typeof SOURCE_ADAPTERS)[number]; importId?: string };
+  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 };

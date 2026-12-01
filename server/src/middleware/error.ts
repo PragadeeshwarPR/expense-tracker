@@ -1,6 +1,7 @@
 import type { ApiErrorBody } from '@expense-tracker/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 
 import { AppError } from '../lib/errors';
 
@@ -23,6 +24,11 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     appError = AppError.validation(
       Object.values(err.errors).map((e) => ({ location: 'body', path: e.path, message: e.message })),
     );
+  } else if (err instanceof multer.MulterError) {
+    appError =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? new AppError(413, 'FILE_TOO_LARGE', 'The file is too large (10 MB maximum).')
+        : AppError.badRequest('Invalid file upload');
   } else if (isBodyParserError(err)) {
     appError =
       err.type === 'entity.too.large'

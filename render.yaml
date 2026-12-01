@@ -1,0 +1,15 @@
+# Render blueprint for the API (https://render.com/docs/blueprint-spec). Any Node/Docker host works equally well.
+services:
+  - type: web
+    name: expense-tracker-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore        # nearest Render region to India; use a Mumbai region on hosts that offer one
+    healthCheckPath: /api/v1/health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: CORS_ORIGINS, sync: false }          # e.g. https://your-app.vercel.app
+      - { key: MONGODB_URI, sync: false }           # MongoDB Atlas connection string
+      - { key: FIREBASE_PROJECT_ID, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }        # optional: enables the assistant

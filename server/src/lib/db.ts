@@ -3,8 +3,9 @@ import type { Logger } from 'pino';
 
 // Reject query filters on fields that aren't in the schema (defends against operator/field injection).
 mongoose.set('strictQuery', true);
-// Prevent `$where`/operator objects sneaking into filters from user-controlled input.
-mongoose.set('sanitizeFilter', true);
+// NOTE: we deliberately do not enable `sanitizeFilter` — it rewrites our own $gte/$in operators.
+// Injection is prevented instead by zod-validating every input (strings/enums only), the 'simple'
+// query parser (no ?a[$ne]=b objects), and never passing raw req.body/query into a filter.
 
 export async function connectDatabase(uri: string, logger: Logger): Promise<typeof mongoose> {
   mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));

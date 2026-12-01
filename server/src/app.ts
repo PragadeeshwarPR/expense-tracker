@@ -5,18 +5,33 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 
 import type { Env } from './config/env';
+import type { TokenVerifier } from './lib/auth/tokenVerifier';
 import { AppError } from './lib/errors';
+import { requireAuth } from './middleware/auth';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { createRateLimiter } from './middleware/rateLimit';
+import { analyticsRouter, dashboardRouter } from './modules/analytics/routes';
+import { assistantRouter } from './modules/assistant/routes';
+import type { ChatEngine } from './modules/assistant/engine';
+import { budgetsRouter } from './modules/budgets/routes';
+import { categoriesRouter } from './modules/categories/routes';
+import { goalsRouter } from './modules/goals/routes';
 import { healthRouter } from './modules/health/routes';
+import { importsRouter } from './modules/imports/routes';
+import { notificationsRouter } from './modules/notifications/routes';
+import { transactionsRouter } from './modules/transactions/routes';
+import { meRouter } from './modules/users/routes';
 
 export type AppDeps = {
   env: Env;
   logger: Logger;
+  verifier: TokenVerifier;
+  /** Undefined when no Gemini key is configured — the assistant then reports itself as unavailable. */
+  chatEngine?: ChatEngine | undefined;
 };
 
 /** Builds the Express app without starting a server, so tests can drive it with supertest. */
-export function createApp({ env, logger }: AppDeps): Express {
+export function createApp({ env, logger, verifier, chatEngine }: AppDeps): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -68,7 +83,30 @@ export function createApp({ env, logger }: AppDeps): Express {
   const api = express.Router();
   api.use('/health', healthRouter());
   api.use(createRateLimiter({ windowMs: env.RATE_LIMIT_WINDOW_MS, limit: env.RATE_LIMIT_MAX }));
-  // Feature routers are mounted here phase by phase (auth → me → transactions → imports …).
+
+  // Brute-force / spam protection: only requests REJECTED for authentication count against this limit,
+  // so legitimate users (whose requests succeed) are never throttled by it.
+  api.use(
+    createRateLimiter({
+      windowMs: env.RATE_LIMIT_WINDOW_MS,
+      limit: env.AUTH_FAILURE_LIMIT,
+      requestWasSuccessful: (_req, res) => res.statusCode !== 401 && res.statusCode !== 403,
+      skipSuccessfulRequests: true,
+    }),
+  );
+
+  // Everything below requires a verified identity; handlers only ever use req.user.id for data access.
+  api.use(requireAuth(verifier));
+  api.use('/me', meRouter());
+  api.use('/categories', categoriesRouter());
+  api.use('/transactions', transactionsRouter());
+  api.use('/dashboard', dashboardRouter());
+  api.use('/analytics', analyticsRouter());
+  api.use('/budgets', budgetsRouter());
+  api.use('/goals', goalsRouter());
+  api.use('/notifications', notificationsRouter());
+  api.use('/imports', importsRouter({ env }));
+  api.use('/assistant', assistantRouter({ env, chatEngine }));
 
   app.use('/api/v1', api);
   app.use(notFoundHandler);

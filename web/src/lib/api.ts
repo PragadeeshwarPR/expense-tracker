@@ -14,17 +14,23 @@ export class ApiError extends Error {
   }
 }
 
+let tokenProvider: () => Promise<string | null> = async () => null;
+/** Set once by <AuthProvider>; every API call then carries the current Firebase ID token. */
+export function setTokenProvider(fn: () => Promise<string | null>) {
+  tokenProvider = fn;
+}
+
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
-  /** Supplies a Firebase ID token once auth lands (Phase 3). */
-  getToken?: () => Promise<string | null>;
+  /** Skip the Authorization header (public endpoints). */
+  anonymous?: boolean;
 };
 
 /** Thin fetch wrapper: JSON in/out, typed errors, auth header when a token is available. */
-export async function apiFetch<T>(path: string, { body, getToken, headers, ...init }: RequestOptions = {}): Promise<T> {
+export async function apiFetch<T>(path: string, { body, anonymous, headers, ...init }: RequestOptions = {}): Promise<T> {
   const h = new Headers(headers);
   if (body !== undefined && !(body instanceof FormData)) h.set('Content-Type', 'application/json');
-  const token = await getToken?.();
+  const token = anonymous ? null : await tokenProvider();
   if (token) h.set('Authorization', `Bearer ${token}`);
 
   let res: Response;
@@ -38,6 +44,7 @@ export async function apiFetch<T>(path: string, { body, getToken, headers, ...in
     throw new ApiError(0, 'NETWORK', 'Could not reach the server. Check your connection.');
   }
 
+  if (res.status === 204) return undefined as T;
   const isJson = res.headers.get('content-type')?.includes('application/json');
   const data: unknown = isJson ? await res.json().catch(() => null) : null;
 
@@ -51,5 +58,5 @@ export async function apiFetch<T>(path: string, { body, getToken, headers, ...in
 export type HealthResponse = { status: 'ok' | 'degraded'; db: 'up' | 'down'; uptimeSeconds: number };
 
 export function getHealth() {
-  return apiFetch<HealthResponse>('/health');
+  return apiFetch<HealthResponse>('/health', { anonymous: true });
 }

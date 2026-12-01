@@ -245,3 +245,26 @@ Firebase ID-token verification on every request (with revocation check on sensit
 | 8 | AI assistant | Gemini tool calling, conversations, grounding tests |
 | 9 | Savings goals & notifications | Goals + contributions; budget/goal/import notifications |
 | 10 | Hardening & deployment | Security tests, responsive QA, Vercel + API deploy, runbook |
+
+---
+
+## 9. Implementation status (as built)
+
+All ten phases are implemented; the plan above was followed with these deliberate differences:
+
+| Plan | As built | Why |
+|---|---|---|
+| Phase 2 builds all screens on demo data first | Screens were built directly on the real API. **Demo data** is a server feature (`POST /me/demo-data`): ~3 months of sample records flagged `isDemo`, labelled "Demo" in the UI, removable with one click, and turned into real data if you edit them | Avoids throw-away mock layers; keeps demo data honest and separate |
+| `FIREBASE_SERVICE_ACCOUNT_BASE64` for firebase-admin | Only `FIREBASE_PROJECT_ID`. ID tokens are verified with Google's public keys | No long-lived secret to leak or rotate |
+| `DELETE /me` also deletes the Firebase user | The API deletes all data; the **browser** re-authenticates and deletes the Firebase identity | Needs no service account; re-authentication is enforced by Firebase |
+| `GET /analytics/spending`, `/income-vs-expense` | `GET /analytics/series` (income + expense per day/week/month/year bucket, gaps filled), `/analytics/categories`, `/analytics/savings-trend`, plus `GET /dashboard` | One series endpoint serves both charts |
+| Imports: `DELETE /imports/:id` | Discards a staged import **or undoes a committed one** (removes exactly the transactions it created). `POST /imports/:id/rows/bulk` select all / none | Safer re-imports |
+| Gemini fallback categoriser | Not built. Categorisation is user history → keyword rules (default + custom category keywords) → "Other" with a visible "needs a category" flag | Sends no financial text to a third party; AI is limited to the assistant |
+| Per-bank PDF/CSV profiles (HDFC, ICICI, SBI…) | One header-synonym CSV mapper and one position-based PDF table parser, with a display-only layout hint. Format coverage is tested on synthetic statements | Real statements from each bank were not available; claiming bank-specific support would be untrue. New parsers plug into `extract()` in `imports/pipeline.ts` |
+| Weekly summary notification | Preference stored, delivery not implemented | Needs an email/push provider |
+| Rate limits | Per-IP, plus a separate limit on *failed* authentications, plus per-user limits for imports and AI | Don't throttle normal SPA traffic |
+| firebase (web) v13 | Pinned to v12.x | v13 requires Node ≥ 24.12; v12 works on Node 20/22 with the same Auth API |
+
+### Money & dates
+
+Amounts are integer **paise** end to end (`amountMinor`). Dates are `YYYY-MM-DD` strings in the API and UTC-midnight `Date`s in MongoDB, so a transaction dated 5 March is on 5 March for everyone. "Today" for budgets and the assistant is computed in `Asia/Kolkata`.

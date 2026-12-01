@@ -21,8 +21,9 @@ describe('loadEnv', () => {
 
   it('requires an explicit CORS allowlist in production', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow(/CORS_ORIGINS/);
-    expect(loadEnv({ ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' }).CORS_ORIGINS).toEqual([
-      'https://app.example',
-    ]);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example' })).toThrow(/FIREBASE_PROJECT_ID/);
+    expect(
+      loadEnv({ ...base, NODE_ENV: 'production', CORS_ORIGINS: 'https://app.example', FIREBASE_PROJECT_ID: 'demo' }).CORS_ORIGINS,
+    ).toEqual(['https://app.example']);
   });
 });

@@ -8,7 +8,9 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { ApiStatus } from './ApiStatus';
 import { Logo, LogoMark } from './Logo';
 import { SidebarNav } from './SidebarNav';
+import { NotificationsMenu } from './NotificationsMenu';
 import { ThemeToggle } from './ThemeToggle';
+import { UserMenu } from './UserMenu';
 
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -49,6 +51,8 @@ export function AppShell() {
         </div>
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
+          <NotificationsMenu />
+          <UserMenu />
         </div>
       </header>
 
