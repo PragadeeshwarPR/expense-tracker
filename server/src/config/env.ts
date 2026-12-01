@@ -26,6 +26,8 @@ const envSchema = z.object({
     .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL must be a postgres:// connection string'),
   /** PEM of the Supabase CA certificate; enables full TLS verification of the database server. */
   DATABASE_SSL_CA: z.string().optional(),
+  /** Largest accepted statement upload. Vercel functions cap request bodies at 4.5 MB, so set 4 there. */
+  MAX_UPLOAD_MB: z.coerce.number().min(1).max(25).default(10),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   /** Apply pending migrations when the server starts. */
   AUTO_MIGRATE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

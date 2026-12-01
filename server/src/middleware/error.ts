@@ -26,7 +26,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   } else if (err instanceof multer.MulterError) {
     appError =
       err.code === 'LIMIT_FILE_SIZE'
-        ? new AppError(413, 'FILE_TOO_LARGE', 'The file is too large (10 MB maximum).')
+        ? new AppError(413, 'FILE_TOO_LARGE', 'The file is too large for this server.')
         : AppError.badRequest('Invalid file upload');
   } else if (isBodyParserError(err)) {
     appError =

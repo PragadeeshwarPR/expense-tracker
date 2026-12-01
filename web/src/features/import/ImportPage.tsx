@@ -21,7 +21,8 @@ import { cn } from '@/lib/utils';
 
 import { useBulkInclude, useCommitImport, useDiscardImport, useImport, useImportRows, useImports, useUpdateRow, useUploadStatement, type RowFilter, type UploadResult } from './api';
 
-const MAX_MB = 10;
+/** Must not exceed the API's MAX_UPLOAD_MB (on Vercel, functions accept at most 4.5 MB per request → use 4). */
+const MAX_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB) || 10;
 
 function validateFile(file: File): string | null {
   if (!/\.(csv|txt|pdf)$/i.test(file.name)) return 'Choose a CSV or PDF statement.';

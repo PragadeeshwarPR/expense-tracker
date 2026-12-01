@@ -10,7 +10,6 @@ import { validate } from '../../middleware/validate';
 import { stageStatement } from './pipeline';
 import { commitImport, discardImport, getImport, listImports, listRows, setAllInclude, toImportDTO, updateRow, toRowDTO } from './service';
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const idParams = z.object({ id: idSchema });
 const rowParams = z.object({ id: idSchema, rowId: idSchema });
@@ -34,7 +33,7 @@ export function importsRouter({ env }: { env: Env }): Router {
   const r = Router();
   const upload = multer({
     storage: multer.memoryStorage(), // never written to disk
-    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 4, parts: 6 },
+    limits: { fileSize: Math.floor(env.MAX_UPLOAD_MB * 1024 * 1024), files: 1, fields: 4, parts: 6 },
   });
   // Parsing is CPU-heavy: limit per user (not per IP) once authenticated.
   const uploadLimiter = createRateLimiter({
