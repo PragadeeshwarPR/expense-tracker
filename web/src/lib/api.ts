@@ -55,7 +55,7 @@ export async function apiFetch<T>(path: string, { body, anonymous, headers, ...i
   return data as T;
 }
 
-export type HealthResponse = { status: 'ok' | 'degraded'; db: 'up' | 'down'; uptimeSeconds: number };
+export type HealthResponse = { status: 'ok' | 'degraded'; db: 'up' | 'down'; auth?: 'ok' | 'no-signing-keys' | 'unreachable'; uptimeSeconds: number };
 
 export function getHealth() {
   return apiFetch<HealthResponse>('/health', { anonymous: true });

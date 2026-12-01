@@ -109,6 +109,37 @@ describe('createSupabaseVerifier (asymmetric keys via JWKS)', () => {
   });
 });
 
+describe('status() — readiness reported by /health', () => {
+  it('reports ok when the project publishes signing keys', async () => {
+    expect(await createSupabaseVerifier({ url: baseUrl }).status!()).toBe('ok');
+  });
+
+  it('reports no-signing-keys for legacy-secret projects, unless the secret is configured', async () => {
+    const saved = jwks;
+    jwks = { keys: [] };
+    try {
+      expect(await createSupabaseVerifier({ url: baseUrl }).status!()).toBe('no-signing-keys');
+      expect(await createSupabaseVerifier({ url: baseUrl, jwtSecret: 'legacy-shared-secret-legacy-shared-secret' }).status!()).toBe('ok');
+    } finally {
+      jwks = saved;
+    }
+  });
+
+  it('reports unreachable when Supabase Auth does not answer', async () => {
+    expect(await createSupabaseVerifier({ url: 'http://127.0.0.1:1' }).status!()).toBe('unreachable');
+  });
+
+  it('is surfaced on the public health endpoint, which degrades when sign-in cannot work', async () => {
+    const ok = createApp({ env: testEnv(), logger: silentLogger, verifier: createSupabaseVerifier({ url: baseUrl }) });
+    expect((await request(ok).get('/api/v1/health')).body).toMatchObject({ status: 'ok', db: 'up', auth: 'ok' });
+
+    const down = createApp({ env: testEnv(), logger: silentLogger, verifier: createSupabaseVerifier({ url: 'http://127.0.0.1:1' }) });
+    const res = await request(down).get('/api/v1/health');
+    expect(res.body).toMatchObject({ status: 'degraded', db: 'up', auth: 'unreachable' });
+    expect(res.status).toBe(200); // the database is fine, so the host keeps routing traffic
+  });
+});
+
 describe('API integration with the real verifier', () => {
   it('serves a signed-in request end to end and rejects forged ones', async () => {
     const app = createApp({ env: testEnv(), logger: silentLogger, verifier: createSupabaseVerifier({ url: baseUrl }) });

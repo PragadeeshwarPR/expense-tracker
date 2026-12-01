@@ -12,11 +12,11 @@ export function ApiStatus({ className }: { className?: string }) {
     retry: false,
   });
 
-  const state = isPending ? 'checking' : isError ? 'offline' : data.db === 'up' ? 'online' : 'degraded';
+  const state = isPending ? 'checking' : isError ? 'offline' : data.db !== 'up' || (data.auth && data.auth !== 'ok') ? 'degraded' : 'online';
   const label = {
     checking: 'Checking server…',
     online: 'Server connected',
-    degraded: 'Database unavailable',
+    degraded: 'Service degraded',
     offline: 'Server unreachable',
   }[state];
 

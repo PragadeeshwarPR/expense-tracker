@@ -81,7 +81,7 @@ export function createApp({ env, logger, verifier, chatEngine }: AppDeps): Expre
   app.use(express.json({ limit: '100kb' }));
 
   const api = express.Router();
-  api.use('/health', healthRouter());
+  api.use('/health', healthRouter({ verifier }));
   api.use(createRateLimiter({ windowMs: env.RATE_LIMIT_WINDOW_MS, limit: env.RATE_LIMIT_MAX }));
 
   // Brute-force / spam protection: only requests REJECTED for authentication count against this limit,

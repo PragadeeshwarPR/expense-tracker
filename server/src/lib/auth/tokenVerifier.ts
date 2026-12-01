@@ -7,7 +7,12 @@ export type VerifiedToken = { uid: string; email?: string | undefined; name?: st
 /** Anything that can turn a bearer token into an identity. Supabase in production, a fake in tests. */
 export interface TokenVerifier {
   verify(token: string): Promise<VerifiedToken>;
+  /** Optional readiness probe for the health endpoint: can we actually verify tokens right now? */
+  status?(): Promise<AuthStatus>;
 }
+
+/** ok = signing keys found · no-signing-keys = project has none published (needs SUPABASE_JWT_SECRET) · unreachable = Supabase Auth did not answer */
+export type AuthStatus = 'ok' | 'no-signing-keys' | 'unreachable';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INVALID = () => AppError.unauthorized('Invalid or expired session. Please sign in again.');
@@ -29,8 +34,22 @@ export function createSupabaseVerifier({ url, jwtSecret }: SupabaseVerifierOptio
   const issuer = `${url.replace(/\/+$/, '')}/auth/v1`;
   const jwks = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`), { cooldownDuration: 30_000, timeoutDuration: 5_000, cacheMaxAge: 10 * 60_000 });
   const secret = jwtSecret ? new TextEncoder().encode(jwtSecret) : undefined;
+  let cachedStatus: { at: number; value: AuthStatus } | undefined;
 
   return {
+    async status() {
+      if (cachedStatus && Date.now() - cachedStatus.at < 60_000) return cachedStatus.value;
+      let value: AuthStatus;
+      try {
+        const res = await fetch(`${issuer}/.well-known/jwks.json`, { signal: AbortSignal.timeout(4_000) });
+        const body = (await res.json()) as { keys?: unknown[] };
+        value = res.ok && Array.isArray(body.keys) && body.keys.length > 0 ? 'ok' : secret ? 'ok' : 'no-signing-keys';
+      } catch {
+        value = secret ? 'ok' : 'unreachable';
+      }
+      cachedStatus = { at: Date.now(), value };
+      return value;
+    },
     async verify(token) {
       let payload: JWTPayload;
       try {
