@@ -30,23 +30,21 @@ export function useAuth() {
   return ctx;
 }
 
+export type ActionResult<R> = { ok: true; value: R } | { ok: false };
+
 /** Runs an async auth action, exposing pending/error state for forms. */
-export function useAuthAction<A extends unknown[]>(action: (...args: A) => Promise<void>) {
+export function useAuthAction<A extends unknown[], R = void>(action: (...args: A) => Promise<R>) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = useCallback(
-    async (...args: A) => {
+    async (...args: A): Promise<ActionResult<R>> => {
       setPending(true);
       setError(null);
       try {
-        await action(...args);
-        return true;
+        return { ok: true, value: await action(...args) };
       } catch (err) {
-        const code = (err as { code?: string }).code;
-        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-          setError(err instanceof Error ? err.message : 'Something went wrong.');
-        }
-        return false;
+        setError(err instanceof Error ? err.message : 'Something went wrong.');
+        return { ok: false };
       } finally {
         setPending(false);
       }

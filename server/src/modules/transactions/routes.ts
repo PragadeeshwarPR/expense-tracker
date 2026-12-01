@@ -1,24 +1,12 @@
-import {
-  objectIdSchema,
-  transactionCreateSchema,
-  transactionListQuerySchema,
-  transactionUpdateSchema,
-} from '@expense-tracker/shared';
+import { idSchema, transactionCreateSchema, transactionListQuerySchema, transactionUpdateSchema } from '@expense-tracker/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
 import { validate } from '../../middleware/validate';
 import { onTransactionChanged } from '../notifications/triggers';
-import {
-  createTransaction,
-  deleteTransaction,
-  getTransaction,
-  listTransactions,
-  toTransactionDTO,
-  updateTransaction,
-} from './service';
+import { createTransaction, deleteTransaction, getTransaction, listTransactions, toTransactionDTO, updateTransaction } from './service';
 
-const idParams = z.object({ id: objectIdSchema });
+const idParams = z.object({ id: idSchema });
 
 export function transactionsRouter(): Router {
   const r = Router();
@@ -39,7 +27,7 @@ export function transactionsRouter(): Router {
 
   r.patch('/:id', validate({ params: idParams, body: transactionUpdateSchema }), async (req, res) => {
     const t = await updateTransaction(req.user.id, req.valid.params.id, req.valid.body);
-    await onTransactionChanged(req.user.id, [req.valid.body.date ?? t.date.toISOString().slice(0, 10)]);
+    await onTransactionChanged(req.user.id, [t.date]);
     res.json(toTransactionDTO(t));
   });
 

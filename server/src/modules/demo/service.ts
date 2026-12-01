@@ -1,13 +1,8 @@
-import { addDays, dayToDate, todayInZone, monthOf, daysBetween } from '@expense-tracker/shared';
-import type { Types } from 'mongoose';
+import { addDays, daysBetween, monthOf, todayInZone } from '@expense-tracker/shared';
 
+import { db, insertRows, withTx } from '../../lib/db';
 import { AppError } from '../../lib/errors';
-import { Budget } from '../budgets/model';
-import { Category } from '../categories/model';
-import { Goal } from '../goals/model';
-import { Transaction } from '../transactions/model';
 import { fingerprintOf } from '../transactions/service';
-import { User } from '../users/model';
 
 /** Small deterministic PRNG so demo data is varied but reproducible. */
 function mulberry32(seed: number) {
@@ -31,7 +26,7 @@ export function buildDemoDrafts(today: string, seed = 7): Draft[] {
 
   for (let d = start; d <= today; d = addDays(d, 1)) {
     const dom = Number(d.slice(8));
-    const dow = dayToDate(d).getUTCDay();
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
     const push = (x: Omit<Draft, 'day'>) => out.push({ day: d, ...x });
 
     if (dom === 1) push({ type: 'income', slug: 'salary', description: 'Monthly salary', merchant: 'Employer', rupees: 85000, method: 'bank_transfer' });
@@ -64,76 +59,69 @@ export function buildDemoDrafts(today: string, seed = 7): Draft[] {
   return out;
 }
 
-export async function seedDemoData(userId: Types.ObjectId) {
-  const user = await User.findById(userId);
-  if (!user) throw AppError.notFound('Account');
-  if (user.hasDemoData) throw AppError.conflict('Demo data is already loaded');
+const GOALS = [
+  { name: 'Goa trip', target: 6_000_000, saved: 2_500_000, icon: 'Plane', color: '#06B6D4', days: 120, contributions: [[1_500_000, -40, 'Initial deposit'], [1_000_000, -10, 'Bonus']] },
+  { name: 'Emergency fund', target: 25_000_000, saved: 4_000_000, icon: 'ShieldCheck', color: '#22C55E', days: null, contributions: [[4_000_000, -60, 'Transfer']] },
+] as const;
 
-  const cats = await Category.find({ userId, archived: false });
-  const bySlug = new Map(cats.map((c) => [c.slug, c]));
+export async function seedDemoData(userId: string) {
+  const profile = await db.one<{ has_demo_data: boolean }>('select has_demo_data from profiles where id = $1', [userId]);
+  if (!profile) throw AppError.notFound('Account');
+  if (profile.has_demo_data) throw AppError.conflict('Demo data is already loaded');
+
+  const cats = await db.query<{ id: string; slug: string }>('select id, slug from categories where user_id = $1 and not archived', [userId]);
+  const bySlug = new Map(cats.map((c) => [c.slug, c.id]));
   const today = todayInZone();
 
-  const drafts = buildDemoDrafts(today).filter((d) => bySlug.has(d.slug));
   const seen = new Map<string, number>();
-  const docs = drafts.map((d) => {
-    const key = `${d.type}|${d.rupees}|${d.day}|${d.description}`;
-    const occurrence = seen.get(key) ?? 0;
-    seen.set(key, occurrence + 1);
-    return {
-      userId,
-      type: d.type,
-      amountMinor: d.rupees * 100,
-      date: dayToDate(d.day),
-      description: d.description,
-      merchant: { name: d.merchant },
-      categoryId: bySlug.get(d.slug)!._id,
-      paymentMethod: d.method,
-      source: { adapter: 'manual' as const },
-      categorisation: { method: 'user' as const, confidence: 1 },
-      fingerprint: fingerprintOf({ type: d.type, amountMinor: d.rupees * 100, date: d.day, text: d.description, occurrence }),
-      isDemo: true,
-    };
-  });
-  await Transaction.insertMany(docs);
+  const txRows = buildDemoDrafts(today)
+    .filter((d) => bySlug.has(d.slug))
+    .map((d) => {
+      const key = `${d.type}|${d.rupees}|${d.day}|${d.description}`;
+      const occurrence = seen.get(key) ?? 0;
+      seen.set(key, occurrence + 1);
+      return [
+        userId, d.type, d.rupees * 100, d.day, d.description, d.merchant ?? null, bySlug.get(d.slug), d.method,
+        fingerprintOf({ type: d.type, amountMinor: d.rupees * 100, date: d.day, text: d.description, occurrence }), true,
+      ];
+    });
 
   const month = monthOf(today);
   const budgetPlan: [string | null, number][] = [[null, 45000], ['food-dining', 8000], ['groceries', 7000], ['transport', 4000], ['shopping', 6000]];
-  for (const [slug, rupees] of budgetPlan) {
-    const categoryId = slug ? bySlug.get(slug)?._id : null;
-    if (slug && !categoryId) continue;
-    await Budget.updateOne(
-      { userId, month, categoryId: categoryId ?? null },
-      { $setOnInsert: { limitMinor: rupees * 100, alertThresholdPct: 80, isDemo: true } },
-      { upsert: true },
-    );
-  }
 
-  await Goal.insertMany([
-    {
-      userId, name: 'Goa trip', targetMinor: 6_000_000, savedMinor: 2_500_000, icon: 'Plane', color: '#06B6D4', isDemo: true,
-      targetDate: dayToDate(addDays(today, 120)),
-      contributions: [
-        { amountMinor: 1_500_000, date: dayToDate(addDays(today, -40)), note: 'Initial deposit' },
-        { amountMinor: 1_000_000, date: dayToDate(addDays(today, -10)), note: 'Bonus' },
-      ],
-    },
-    {
-      userId, name: 'Emergency fund', targetMinor: 25_000_000, savedMinor: 4_000_000, icon: 'ShieldCheck', color: '#22C55E', isDemo: true,
-      contributions: [{ amountMinor: 4_000_000, date: dayToDate(addDays(today, -60)), note: 'Transfer' }],
-    },
-  ]);
+  await withTx(async (tx) => {
+    await insertRows(tx, 'transactions', ['user_id', 'type', 'amount_minor', 'date', 'description', 'merchant_name', 'category_id', 'payment_method', 'fingerprint', 'is_demo'], txRows);
 
-  user.hasDemoData = true;
-  await user.save();
-  return { transactions: docs.length, days: daysBetween(addDays(today, -89), today) + 1 };
+    for (const [slug, rupees] of budgetPlan) {
+      const categoryId = slug ? bySlug.get(slug) : null;
+      if (slug && !categoryId) continue;
+      await tx.query(
+        'insert into budgets (user_id, month, category_id, limit_minor, alert_threshold_pct, is_demo) values ($1, $2, $3, $4, 80, true) on conflict do nothing',
+        [userId, month, categoryId ?? null, rupees * 100],
+      );
+    }
+
+    for (const g of GOALS) {
+      const row = await tx.one<{ id: string }>(
+        `insert into savings_goals (user_id, name, target_minor, saved_minor, target_date, icon, color, is_demo)
+         values ($1, $2, $3, $4, $5, $6, $7, true) returning id`,
+        [userId, g.name, g.target, g.saved, g.days === null ? null : addDays(today, g.days), g.icon, g.color],
+      );
+      for (const [amount, offset, note] of g.contributions) {
+        await tx.query('insert into goal_contributions (goal_id, user_id, amount_minor, date, note) values ($1, $2, $3, $4, $5)', [row!.id, userId, amount, addDays(today, offset), note]);
+      }
+    }
+    await tx.query('update profiles set has_demo_data = true where id = $1', [userId]);
+  });
+  return { transactions: txRows.length, days: daysBetween(addDays(today, -89), today) + 1 };
 }
 
-export async function removeDemoData(userId: Types.ObjectId) {
-  const [t, b, g] = await Promise.all([
-    Transaction.deleteMany({ userId, isDemo: true }),
-    Budget.deleteMany({ userId, isDemo: true }),
-    Goal.deleteMany({ userId, isDemo: true }),
-  ]);
-  await User.updateOne({ _id: userId }, { hasDemoData: false });
-  return { transactions: t.deletedCount, budgets: b.deletedCount, goals: g.deletedCount };
+export async function removeDemoData(userId: string) {
+  return withTx(async (tx) => {
+    const t = await tx.query<{ id: string }>('delete from transactions where user_id = $1 and is_demo returning id', [userId]);
+    const b = await tx.query<{ id: string }>('delete from budgets where user_id = $1 and is_demo returning id', [userId]);
+    const g = await tx.query<{ id: string }>('delete from savings_goals where user_id = $1 and is_demo returning id', [userId]); // contributions cascade
+    await tx.query('update profiles set has_demo_data = false where id = $1', [userId]);
+    return { transactions: t.length, budgets: b.length, goals: g.length };
+  });
 }

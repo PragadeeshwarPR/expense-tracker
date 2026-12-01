@@ -45,7 +45,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
               <ShieldCheck />
               <div>
                 <p className="font-medium">Sign-in isn&apos;t set up yet</p>
-                <p className="mt-1">Add your Firebase web config (<code>VITE_FIREBASE_*</code>) to <code>web/.env</code> and restart. See the README.</p>
+                <p className="mt-1">Add your Supabase project URL and anon key (<code>VITE_SUPABASE_URL</code>, <code>VITE_SUPABASE_ANON_KEY</code>) to <code>web/.env</code> and restart. See the README.</p>
               </div>
             </Alert>
           ) : null}

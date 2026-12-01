@@ -1,26 +1,24 @@
-import mongoose from 'mongoose';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { rawPool } from './lib/db';
 import { asUser, testApp } from '../test/helpers';
 
 describe('GET /api/v1/health', () => {
-  it('reports ok when MongoDB is connected', async () => {
+  it('reports ok when PostgreSQL is connected', async () => {
     const res = await request(testApp()).get('/api/v1/health');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'ok', db: 'up' });
   });
 
-  it('reports 503 when MongoDB is down', async () => {
-    const spy = Object.getOwnPropertyDescriptor(mongoose.connection, 'readyState');
-    Object.defineProperty(mongoose.connection, 'readyState', { value: 0, configurable: true });
+  it('reports 503 when PostgreSQL is unreachable', async () => {
+    const spy = vi.spyOn(rawPool(), 'query').mockRejectedValue(new Error('connection refused'));
     try {
       const res = await request(testApp()).get('/api/v1/health');
       expect(res.status).toBe(503);
       expect(res.body).toMatchObject({ status: 'degraded', db: 'down' });
     } finally {
-      if (spy) Object.defineProperty(mongoose.connection, 'readyState', spy);
-      else delete (mongoose.connection as unknown as Record<string, unknown>).readyState;
+      spy.mockRestore();
     }
   });
 });

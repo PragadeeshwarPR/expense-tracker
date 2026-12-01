@@ -17,7 +17,7 @@ export function ForgotPasswordPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (await reset.run(email.trim())) setSent(true);
+    if ((await reset.run(email.trim())).ok) setSent(true);
   }
 
   return (

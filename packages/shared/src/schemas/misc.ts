@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { THEMES, TRANSACTION_TYPES } from '../enums';
-import { amountMinorSchema, isoDateSchema, monthSchema, objectIdSchema } from './common';
+import { amountMinorSchema, isoDateSchema, monthSchema, idSchema } from './common';
 
 const trimmed = (max: number) => z.string().trim().max(max);
 
@@ -74,7 +74,7 @@ export type CategoryDTO = {
 export const budgetCreateSchema = z.object({
   month: monthSchema,
   /** Omit / null for the overall monthly budget. */
-  categoryId: objectIdSchema.nullish(),
+  categoryId: idSchema.nullish(),
   limitMinor: amountMinorSchema,
   alertThresholdPct: z.int().min(1).max(100).default(80),
 });
@@ -185,7 +185,7 @@ export type ConversationDTO = ConversationSummaryDTO & { messages: AssistantMess
 export const importRowUpdateSchema = z
   .object({
     include: z.boolean(),
-    categoryId: objectIdSchema,
+    categoryId: idSchema,
     description: trimmed(200).min(1),
     type: z.enum(TRANSACTION_TYPES),
   })

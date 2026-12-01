@@ -1,17 +1,7 @@
-import {
-  addDays,
-  addMonths,
-  dateToDay,
-  dayToDate,
-  daysBetween,
-  type CategoryTotalDTO,
-  type Granularity,
-  type SeriesPoint,
-} from '@expense-tracker/shared';
-import type { Types } from 'mongoose';
+import { addDays, addMonths, daysBetween, monthBounds, type CategoryTotalDTO, type Granularity, type SeriesPoint } from '@expense-tracker/shared';
 
+import { db } from '../../lib/db';
 import { AppError } from '../../lib/errors';
-import { Transaction } from '../transactions/model';
 
 const MAX_BUCKETS = 400;
 
@@ -21,7 +11,7 @@ export function bucketStart(day: string, g: Granularity): string {
     case 'day':
       return day;
     case 'week': {
-      const dow = (dayToDate(day).getUTCDay() + 6) % 7; // Mon=0
+      const dow = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7; // Mon=0
       return addDays(day, -dow);
     }
     case 'month':
@@ -58,49 +48,48 @@ function assertRange(from: string, to: string) {
 }
 
 /** Income and expense per bucket. Empty periods are included as zeros so charts have no gaps. */
-export async function incomeExpenseSeries(userId: Types.ObjectId, from: string, to: string, g: Granularity): Promise<SeriesPoint[]> {
+export async function incomeExpenseSeries(userId: string, from: string, to: string, g: Granularity): Promise<SeriesPoint[]> {
   assertRange(from, to);
   const buckets = bucketRange(from, to, g);
-  const rows = await Transaction.aggregate<{ _id: { b: Date; t: string }; total: number }>([
-    { $match: { userId, date: { $gte: dayToDate(from), $lte: dayToDate(to) } } },
-    {
-      $group: {
-        _id: { b: { $dateTrunc: { date: '$date', unit: g, timezone: 'UTC', startOfWeek: 'monday' } }, t: '$type' },
-        total: { $sum: '$amountMinor' },
-      },
-    },
-  ]);
+  // `g` is a zod-validated enum; it is still bound as a parameter rather than interpolated.
+  const rows = await db.query<{ bucket: string; type: string; total: number }>(
+    `select to_char(date_trunc($4, date::timestamp), 'YYYY-MM-DD') as bucket, type, sum(amount_minor) as total
+       from transactions where user_id = $1 and date between $2 and $3
+      group by 1, 2`,
+    [userId, from, to, g],
+  );
   const map = new Map<string, SeriesPoint>(buckets.map((b) => [b, { bucket: b, incomeMinor: 0, expenseMinor: 0 }]));
   for (const r of rows) {
-    const p = map.get(dateToDay(r._id.b));
+    const p = map.get(r.bucket);
     if (!p) continue;
-    if (r._id.t === 'income') p.incomeMinor += r.total;
-    else p.expenseMinor += r.total;
+    if (r.type === 'income') p.incomeMinor += Number(r.total);
+    else p.expenseMinor += Number(r.total);
   }
   return buckets.map((b) => map.get(b)!);
 }
 
 /** Expense totals per category for [from,to], with the previous equal-length period for comparison. */
-export async function categoryComparison(userId: Types.ObjectId, from: string, to: string): Promise<CategoryTotalDTO[]> {
+export async function categoryComparison(userId: string, from: string, to: string): Promise<CategoryTotalDTO[]> {
   assertRange(from, to);
   const len = daysBetween(from, to) + 1;
   const prevTo = addDays(from, -1);
   const prevFrom = addDays(from, -len);
 
-  const totals = async (f: string, t: string) =>
-    Transaction.aggregate<{ _id: Types.ObjectId; total: number; count: number }>([
-      { $match: { userId, type: 'expense', date: { $gte: dayToDate(f), $lte: dayToDate(t) } } },
-      { $group: { _id: '$categoryId', total: { $sum: '$amountMinor' }, count: { $sum: 1 } } },
-    ]);
+  const totals = (f: string, t: string) =>
+    db.query<{ category_id: string; total: number; n: number }>(
+      `select category_id, sum(amount_minor) as total, count(*)::int as n from transactions
+        where user_id = $1 and type = 'expense' and date between $2 and $3 group by category_id`,
+      [userId, f, t],
+    );
   const [current, previous] = await Promise.all([totals(from, to), totals(prevFrom, prevTo)]);
-  const prevMap = new Map(previous.map((p) => [String(p._id), p.total]));
+  const prevMap = new Map(previous.map((p) => [p.category_id, Number(p.total)]));
   const seen = new Set<string>();
   const out: CategoryTotalDTO[] = current.map((c) => {
-    seen.add(String(c._id));
-    return { categoryId: String(c._id), totalMinor: c.total, count: c.count, previousMinor: prevMap.get(String(c._id)) ?? 0 };
+    seen.add(c.category_id);
+    return { categoryId: c.category_id, totalMinor: Number(c.total), count: c.n, previousMinor: prevMap.get(c.category_id) ?? 0 };
   });
   for (const p of previous) {
-    if (!seen.has(String(p._id))) out.push({ categoryId: String(p._id), totalMinor: 0, count: 0, previousMinor: p.total });
+    if (!seen.has(p.category_id)) out.push({ categoryId: p.category_id, totalMinor: 0, count: 0, previousMinor: Number(p.total) });
   }
   return out.sort((a, b) => b.totalMinor - a.totalMinor || b.previousMinor - a.previousMinor);
 }
@@ -108,9 +97,9 @@ export async function categoryComparison(userId: Types.ObjectId, from: string, t
 export type SavingsPoint = { month: string; incomeMinor: number; expenseMinor: number; savedMinor: number; savingsRatePct: number | null; cumulativeMinor: number };
 
 /** Net savings per month (income − expenses) with a running total. */
-export async function savingsTrend(userId: Types.ObjectId, endMonth: string, months: number): Promise<SavingsPoint[]> {
+export async function savingsTrend(userId: string, endMonth: string, months: number): Promise<SavingsPoint[]> {
   const startMonth = addMonths(endMonth, -(months - 1));
-  const series = await incomeExpenseSeries(userId, `${startMonth}-01`, `${endMonth}-28`, 'month');
+  const series = await incomeExpenseSeries(userId, `${startMonth}-01`, monthBounds(endMonth).to, 'month');
   let running = 0;
   return series.map((p) => {
     const saved = p.incomeMinor - p.expenseMinor;

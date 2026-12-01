@@ -54,7 +54,7 @@ export function SettingsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
 
-  const usesPassword = !!user?.providers.includes('password');
+  const usesPassword = !!user?.providers.includes('email');
   const patch = (body: Parameters<typeof update.mutate>[0], ok?: string) => update.mutate(body, { onSuccess: () => ok && toast.success(ok), onError: (e) => toast.error(errorMessage(e)) });
 
   async function deleteAccount() {
@@ -62,9 +62,10 @@ export function SettingsPage() {
     setDeleteError(null);
     try {
       await client.reauthenticate(usesPassword ? password : undefined); // proves it's really them
-      await deleteAccountData(); // removes every record on the server
-      await client.deleteIdentity(); // removes the sign-in identity
-      toast.success('Your account and data have been deleted');
+      const result = await deleteAccountData(); // removes every record, and the login too when the server can
+      await client.deleteIdentity(); // ends this browser's session
+      if (result.identityDeleted) toast.success('Your account and data have been deleted');
+      else toast.success('Your data has been deleted. Your sign-in itself was kept; signing in again starts a blank account.');
       navigate('/login', { replace: true });
     } catch (e) {
       setDeleteError(errorMessage(e));

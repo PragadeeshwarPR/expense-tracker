@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { MAX_AMOUNT_MINOR } from '../money';
 
-export const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
+/** Record ids are UUIDs (Postgres `gen_random_uuid()`). */
+export const idSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Invalid id');
 
 /** Calendar date as YYYY-MM-DD (the user's local day — no time component). */
 export const isoDateSchema = z

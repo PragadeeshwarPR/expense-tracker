@@ -1,4 +1,4 @@
-import { assistantMessageSchema, objectIdSchema } from '@expense-tracker/shared';
+import { assistantMessageSchema, idSchema } from '@expense-tracker/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -6,9 +6,9 @@ import type { Env } from '../../config/env';
 import { createRateLimiter } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import type { ChatEngine } from './engine';
-import { createConversation, deleteConversation, getConversation, listConversations, sendMessage, toConversationDTO, toSummary } from './service';
+import { createConversation, deleteConversation, getConversation, listConversations, sendMessage } from './service';
 
-const idParams = z.object({ id: objectIdSchema });
+const idParams = z.object({ id: idSchema });
 
 export function assistantRouter({ env, chatEngine }: { env: Env; chatEngine: ChatEngine | undefined }): Router {
   const r = Router();
@@ -16,7 +16,7 @@ export function assistantRouter({ env, chatEngine }: { env: Env; chatEngine: Cha
   const messageLimiter = createRateLimiter({
     windowMs: 60_000,
     limit: env.NODE_ENV === 'test' ? 1000 : 12,
-    keyGenerator: (req) => `assistant:${String(req.user.id)}`,
+    keyGenerator: (req) => `assistant:${req.user.id}`,
     validate: { keyGeneratorIpFallback: false },
   });
 
@@ -25,19 +25,19 @@ export function assistantRouter({ env, chatEngine }: { env: Env; chatEngine: Cha
   });
 
   r.get('/conversations', async (req, res) => {
-    res.json({ items: (await listConversations(req.user.id)).map(toSummary) });
+    res.json({ items: await listConversations(req.user.id) });
   });
 
   r.post('/conversations', async (req, res) => {
-    res.status(201).json(toConversationDTO(await createConversation(req.user.id)));
+    res.status(201).json(await createConversation(req.user.id));
   });
 
   r.get('/conversations/:id', validate({ params: idParams }), async (req, res) => {
-    res.json(toConversationDTO(await getConversation(req.user.id, req.valid.params.id)));
+    res.json(await getConversation(req.user.id, req.valid.params.id));
   });
 
   r.post('/conversations/:id/messages', messageLimiter, validate({ params: idParams, body: assistantMessageSchema }), async (req, res) => {
-    res.json(toConversationDTO(await sendMessage(req.user.id, req.valid.params.id, req.valid.body.content, chatEngine)));
+    res.json(await sendMessage(req.user.id, req.valid.params.id, req.valid.body.content, chatEngine));
   });
 
   r.delete('/conversations/:id', validate({ params: idParams }), async (req, res) => {

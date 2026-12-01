@@ -1,3 +1,4 @@
+import { MailCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -21,6 +22,7 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const signUp = useAuthAction((n: string, e: string, p: string) => client.signUp(n, e, p));
   const google = useAuthAction(() => client.signInWithGoogle());
   const passwordError = touched ? validatePassword(password) : undefined;
@@ -29,7 +31,26 @@ export function RegisterPage() {
     e.preventDefault();
     setTouched(true);
     if (validatePassword(password)) return;
-    if (await signUp.run(name.trim(), email.trim(), password)) navigate('/', { replace: true });
+    const result = await signUp.run(name.trim(), email.trim(), password);
+    if (!result.ok) return;
+    // Supabase emails a confirmation link first (unless the project turned that off).
+    if (result.value.needsConfirmation) setConfirmEmail(email.trim());
+    else navigate('/', { replace: true });
+  }
+
+  if (confirmEmail) {
+    return (
+      <AuthLayout title="Check your email" subtitle="One more step to finish creating your account.">
+        <Alert variant="success">
+          <MailCheck />
+          <div>
+            <p className="font-medium">Confirm your email address</p>
+            <p className="mt-1">We sent a confirmation link to {confirmEmail}. Open it to activate your account, then sign in. Check spam if you don&apos;t see it within a minute.</p>
+          </div>
+        </Alert>
+        <p className="mt-6 text-center text-sm"><Link to="/login" className="font-medium underline-offset-4 hover:underline">Go to sign in</Link></p>
+      </AuthLayout>
+    );
   }
 
   return (
@@ -44,7 +65,7 @@ export function RegisterPage() {
         </Button>
       </form>
       <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-      <Button variant="outline" className="w-full" disabled={google.pending || !client.configured} onClick={async () => { if (await google.run()) navigate('/', { replace: true }); }}>
+      <Button variant="outline" className="w-full" disabled={google.pending || !client.configured} onClick={() => void google.run()}>
         <GoogleIcon /> Continue with Google
       </Button>
       <p className="mt-6 text-center text-sm text-muted-foreground">

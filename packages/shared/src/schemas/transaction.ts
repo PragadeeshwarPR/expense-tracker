@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { PAYMENT_METHODS, SOURCE_ADAPTERS, TRANSACTION_TYPES } from '../enums';
-import { amountMinorSchema, isoDateSchema, objectIdSchema, paginationQuerySchema } from './common';
+import { amountMinorSchema, isoDateSchema, idSchema, paginationQuerySchema } from './common';
 
 const trimmed = (max: number) => z.string().trim().max(max);
 
@@ -11,7 +11,7 @@ const transactionShape = z.object({
   amountMinor: amountMinorSchema,
   date: isoDateSchema,
   description: trimmed(200).min(1, 'Description is required'),
-  categoryId: objectIdSchema,
+  categoryId: idSchema,
   paymentMethod: z.enum(PAYMENT_METHODS),
   merchantName: trimmed(120).optional(),
   notes: trimmed(1000).optional(),
@@ -31,7 +31,7 @@ export const transactionListQuerySchema = paginationQuerySchema.extend({
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
   type: z.enum(TRANSACTION_TYPES).optional(),
-  categoryId: objectIdSchema.optional(),
+  categoryId: idSchema.optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
   source: z.enum(SOURCE_ADAPTERS).optional(),
   sort: z.enum(['date_desc', 'date_asc', 'amount_desc', 'amount_asc']).default('date_desc'),

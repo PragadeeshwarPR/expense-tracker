@@ -1,6 +1,5 @@
 import type { ApiErrorBody } from '@expense-tracker/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import mongoose from 'mongoose';
 import multer from 'multer';
 
 import { AppError } from '../lib/errors';
@@ -18,12 +17,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
   if (err instanceof AppError) {
     appError = err;
-  } else if (err instanceof mongoose.Error.CastError) {
-    appError = AppError.notFound();
-  } else if (err instanceof mongoose.Error.ValidationError) {
-    appError = AppError.validation(
-      Object.values(err.errors).map((e) => ({ location: 'body', path: e.path, message: e.message })),
-    );
+  } else if (isPgError(err) && err.code === '23505') {
+    appError = AppError.conflict('That already exists');
+  } else if (isPgError(err) && (err.code === '23503' || err.code === '23514' || err.code === '22P02')) {
+    // FK / CHECK / bad-uuid violations that slipped past input validation: a client error, not a crash.
+    req.log?.warn({ pgCode: err.code, constraint: err.constraint }, 'Database constraint rejected a request');
+    appError = AppError.validation([{ location: 'body', path: '', message: 'The request conflicts with existing data' }]);
   } else if (err instanceof multer.MulterError) {
     appError =
       err.code === 'LIMIT_FILE_SIZE'
@@ -50,6 +49,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   };
   res.status(appError.status).json(body);
 };
+
+function isPgError(err: unknown): err is { code: string; constraint?: string } {
+  return typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string' && /^[0-9A-Z]{5}$/.test(err.code);
+}
 
 function isBodyParserError(err: unknown): err is { type: string; status: number } {
   return typeof err === 'object' && err !== null && 'type' in err && 'status' in err && typeof err.type === 'string' && err.type.startsWith('entity.');

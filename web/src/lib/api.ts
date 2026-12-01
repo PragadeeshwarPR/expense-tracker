@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 let tokenProvider: () => Promise<string | null> = async () => null;
-/** Set once by <AuthProvider>; every API call then carries the current Firebase ID token. */
+/** Set once by <AuthProvider>; every API call then carries the current Supabase access token. */
 export function setTokenProvider(fn: () => Promise<string | null>) {
   tokenProvider = fn;
 }

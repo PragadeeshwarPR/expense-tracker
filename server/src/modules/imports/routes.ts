@@ -1,4 +1,4 @@
-import { importRowUpdateSchema, importRowsQuerySchema, objectIdSchema } from '@expense-tracker/shared';
+import { importRowUpdateSchema, importRowsQuerySchema, idSchema } from '@expense-tracker/shared';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -12,8 +12,8 @@ import { commitImport, discardImport, getImport, listImports, listRows, setAllIn
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-const idParams = z.object({ id: objectIdSchema });
-const rowParams = z.object({ id: objectIdSchema, rowId: objectIdSchema });
+const idParams = z.object({ id: idSchema });
+const rowParams = z.object({ id: idSchema, rowId: idSchema });
 
 /** Decides the adapter from the file's CONTENT, not its name or the client-declared MIME type. */
 export function sniffAdapter(fileName: string, buf: Buffer): 'pdf' | 'csv' {

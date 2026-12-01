@@ -7,7 +7,7 @@ import { routes } from '@/app/router';
 import type { AuthClient, AuthUser } from '@/lib/auth-client';
 import { DEFAULT_CATEGORIES, type UserDTO } from '@expense-tracker/shared';
 
-export const USER: AuthUser = { uid: 'u1', email: 'asha@example.test', displayName: 'Asha', providers: ['password'] };
+export const USER: AuthUser = { uid: 'u1', email: 'asha@example.test', displayName: 'Asha', providers: ['email'] };
 
 export function fakeClient(user: AuthUser | null = USER, overrides: Partial<AuthClient> = {}): AuthClient & { calls: Record<string, unknown[][]> } {
   const calls: Record<string, unknown[][]> = {};
@@ -18,10 +18,11 @@ export function fakeClient(user: AuthUser | null = USER, overrides: Partial<Auth
     configured: true,
     onChange: (cb) => { listeners.add(cb); queueMicrotask(() => cb(current)); return () => listeners.delete(cb); },
     signIn: track('signIn', async () => { current = USER; listeners.forEach((l) => l(current)); }),
-    signUp: track('signUp', async () => { current = USER; listeners.forEach((l) => l(current)); }),
+    signUp: track('signUp', async () => { current = USER; listeners.forEach((l) => l(current)); return { needsConfirmation: false }; }),
     signInWithGoogle: track('google', async () => {}),
     signOut: track('signOut', async () => { current = null; listeners.forEach((l) => l(null)); }),
     sendPasswordReset: track('reset', async () => {}),
+    updatePassword: track('updatePassword', async () => {}),
     getToken: async () => (current ? 'test-token' : null),
     reauthenticate: track('reauth', async () => {}),
     deleteIdentity: track('deleteIdentity', async () => {}),

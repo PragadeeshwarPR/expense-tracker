@@ -18,6 +18,8 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist server/dist
+# SQL migrations, applied on start when AUTO_MIGRATE=true (or run: node server/dist/migrate-cli.js)
+COPY supabase/migrations supabase/migrations
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

@@ -1,4 +1,4 @@
-import { objectIdSchema } from '@expense-tracker/shared';
+import { idSchema } from '@expense-tracker/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -14,7 +14,7 @@ export function notificationsRouter(): Router {
     await markAllRead(req.user.id);
     res.status(204).end();
   });
-  r.patch('/:id', validate({ params: z.object({ id: objectIdSchema }) }), async (req, res) => {
+  r.patch('/:id', validate({ params: z.object({ id: idSchema }) }), async (req, res) => {
     res.json(toNotificationDTO(await markRead(req.user.id, req.valid.params.id)));
   });
   return r;

@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { asUser, testApp } from '../../../test/helpers';
@@ -7,8 +6,8 @@ import { buildTools, systemPrompt } from './tools';
 
 const alice = asUser(testApp(), 'as-alice');
 const bob = asUser(testApp(), 'as-bob');
-let aliceId: mongoose.Types.ObjectId;
-let bobId: mongoose.Types.ObjectId;
+let aliceId: string;
+let bobId: string;
 
 const seed = async (u: typeof alice, desc: string, rupees: number, slug: string, date: string, type = 'expense') => {
   const cats = (await u.get('/api/v1/categories')).body.items as { id: string; slug: string }[];
@@ -16,8 +15,8 @@ const seed = async (u: typeof alice, desc: string, rupees: number, slug: string,
 };
 
 beforeAll(async () => {
-  aliceId = new mongoose.Types.ObjectId((await alice.get('/api/v1/me')).body.id);
-  bobId = new mongoose.Types.ObjectId((await bob.get('/api/v1/me')).body.id);
+  aliceId = (await alice.get('/api/v1/me')).body.id;
+  bobId = (await bob.get('/api/v1/me')).body.id;
   await seed(alice, 'Alice lunch', 500, 'food-dining', '2026-11-03');
   await seed(alice, 'Alice dinner', 700, 'food-dining', '2026-11-05');
   await seed(alice, 'Alice cab', 300, 'transport', '2026-11-06');

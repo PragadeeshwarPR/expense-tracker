@@ -1,5 +1,11 @@
 # Expense Tracker — Architecture & Delivery Plan
 
+> **Update — Supabase.** Authentication moved from Firebase to **Supabase Auth** and the database from MongoDB to **Supabase Postgres**.
+> Sections 1–8 below are the original design and still describe behaviour, API and phases accurately, but where they say
+> "MongoDB / Mongoose / Firebase" read **Postgres / SQL (`pg`) / Supabase Auth**. The authoritative schema is
+> `supabase/migrations/20260101000000_init.sql`; see **§10** for what changed and why.
+
+
 > **Spend smarter. Save better.**
 > Personal finance platform for India (default currency INR ₹). Product name is defined once in
 > `packages/shared/src/brand.ts` so it can be renamed (e.g. to "SpendSense") in one place.
@@ -268,3 +274,24 @@ All ten phases are implemented; the plan above was followed with these deliberat
 ### Money & dates
 
 Amounts are integer **paise** end to end (`amountMinor`). Dates are `YYYY-MM-DD` strings in the API and UTC-midnight `Date`s in MongoDB, so a transaction dated 5 March is on 5 March for everyone. "Today" for budgets and the assistant is computed in `Asia/Kolkata`.
+
+
+---
+
+## 10. Supabase migration (current data & auth layer)
+
+| Topic | Decision |
+|---|---|
+| **Scope** | Supabase for **both** auth and database. One vendor to set up; Postgres suits financial data (constraints, transactions, SQL aggregates) better than documents |
+| **Trust boundary** | The Express API remains the only client of the database. It verifies the Supabase JWT and scopes every query by the verified `sub`. The browser never talks to the database, so there are no RLS policies to get wrong |
+| **RLS as defence in depth** | RLS is enabled on every table with **no** policies and privileges are revoked from `anon`/`authenticated`: Supabase's public Data API sees nothing even if the anon key leaks. The API's database role bypasses RLS. A test fails if a table lacks RLS |
+| **Token verification** | `jose` + the project's JWKS (`/auth/v1/.well-known/jwks.json`), ES256/RS256 only; HS256 only if the legacy `SUPABASE_JWT_SECRET` is set. No secret is required for modern projects |
+| **Ids** | `profiles.id` is the Supabase user id (UUID). When the `auth` schema exists, `profiles.id → auth.users(id) on delete cascade`, so deleting a user in the Supabase dashboard removes all their data; every other table cascades from `profiles` |
+| **Money / dates** | `bigint` paise with `check (amount_minor > 0 and ≤ 1e13)`; `date` columns (no timezones); ISO week starts Monday via `date_trunc('week', …)` |
+| **Embedded → relational** | Goal contributions, import rows and assistant messages became child tables. A goal's `saved_minor` is updated in the same transaction as its contribution (row-locked) so concurrent deposits cannot be lost |
+| **Duplicate detection** | Same fingerprint logic; commit is one set-based `insert … select … where not exists` inside a transaction, after an atomic `staged → committing` claim |
+| **TTLs** | Mongo TTL indexes were replaced by opportunistic cleanup: stale staged imports (7 days) when a new one is staged; notifications older than 180 days when a new one is created |
+| **Migrations** | `supabase/migrations/*.sql`, applied by `npm run migrate` / `AUTO_MIGRATE` (advisory-locked, transactional, recorded in `supabase_migrations.schema_migrations`) or by `supabase db push` |
+| **Account deletion** | Server deletes the profile (cascade). If `SUPABASE_SERVICE_ROLE_KEY` is configured it also calls the Auth admin API to remove the login; the API reports `identityDeleted` honestly |
+| **Sign-up** | Email confirmation (Supabase default) is supported: the UI shows "check your email" and never claims the user is signed in before the link is used. Password reset lands on `/reset-password` with a recovery session |
+| **Bug fixed during port** | The savings trend previously cut each month off at day 28; it now uses the real month end |

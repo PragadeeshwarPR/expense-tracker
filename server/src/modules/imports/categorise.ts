@@ -1,37 +1,37 @@
 import { FALLBACK_CATEGORY_SLUG, type CategorisationMethod, type TransactionType } from '@expense-tracker/shared';
-import type { Types } from 'mongoose';
 
-import { Category } from '../categories/model';
-import { Transaction } from '../transactions/model';
+import { db } from '../../lib/db';
 
-export type CategoryChoice = { categoryId: Types.ObjectId; method: CategorisationMethod; confidence: number };
+export type CategoryChoice = { categoryId: string; method: CategorisationMethod; confidence: number };
 
-type Cat = { _id: Types.ObjectId; slug: string; kind: string; keywords: string[] };
+type Cat = { id: string; slug: string; kind: string; keywords: string[] };
 
 export type CategoriserContext = {
   cats: Cat[];
-  fallback: Record<TransactionType, Types.ObjectId>;
+  fallback: Record<TransactionType, string>;
   /** `${type}|${merchant lowercase}` → { categoryId, count } built from the user's own history. */
-  history: Map<string, { categoryId: Types.ObjectId; count: number }>;
+  history: Map<string, { categoryId: string; count: number }>;
 };
 
-export async function buildCategoriserContext(userId: Types.ObjectId): Promise<CategoriserContext> {
+export async function buildCategoriserContext(userId: string): Promise<CategoriserContext> {
   const [cats, hist] = await Promise.all([
-    Category.find({ userId, archived: false }, { slug: 1, kind: 1, keywords: 1 }).lean<Cat[]>(),
-    Transaction.aggregate<{ _id: { type: string; m: string; c: Types.ObjectId }; n: number }>([
-      { $match: { userId, 'merchant.name': { $exists: true, $ne: null }, isDemo: { $ne: true } } },
-      { $group: { _id: { type: '$type', m: { $toLower: '$merchant.name' }, c: '$categoryId' }, n: { $sum: 1 } } },
-    ]),
+    db.query<Cat>('select id, slug, kind, keywords from categories where user_id = $1 and not archived', [userId]),
+    db.query<{ type: string; m: string; category_id: string; n: number }>(
+      `select type, lower(merchant_name) as m, category_id, count(*)::int as n
+         from transactions where user_id = $1 and merchant_name is not null and not is_demo
+        group by type, lower(merchant_name), category_id`,
+      [userId],
+    ),
   ]);
 
-  const history = new Map<string, { categoryId: Types.ObjectId; count: number }>();
+  const history = new Map<string, { categoryId: string; count: number }>();
   for (const h of hist) {
-    const key = `${h._id.type}|${h._id.m}`;
+    const key = `${h.type}|${h.m}`;
     const cur = history.get(key);
-    if (!cur || h.n > cur.count) history.set(key, { categoryId: h._id.c, count: h.n });
+    if (!cur || h.n > cur.count) history.set(key, { categoryId: h.category_id, count: h.n });
   }
 
-  const find = (slug: string) => cats.find((c) => c.slug === slug)?._id;
+  const find = (slug: string) => cats.find((c) => c.slug === slug)?.id;
   const expense = find(FALLBACK_CATEGORY_SLUG.expense);
   const income = find(FALLBACK_CATEGORY_SLUG.income);
   if (!expense || !income) throw new Error('Fallback categories are missing for this user');
@@ -58,11 +58,11 @@ export function categorise(ctx: CategoriserContext, row: { type: TransactionType
   }
 
   const haystack = `${row.merchantName ?? ''} ${row.narration}`.toLowerCase();
-  let best: { id: Types.ObjectId; len: number } | undefined;
+  let best: { id: string; len: number } | undefined;
   for (const c of ctx.cats) {
     if (c.kind !== row.type) continue;
     for (const k of c.keywords) {
-      if (keywordHit(haystack, k) && (!best || k.length > best.len)) best = { id: c._id, len: k.length };
+      if (keywordHit(haystack, k) && (!best || k.length > best.len)) best = { id: c.id, len: k.length };
     }
   }
   if (best) return { categoryId: best.id, method: 'rule', confidence: 0.8 };

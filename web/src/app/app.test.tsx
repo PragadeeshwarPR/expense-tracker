@@ -20,7 +20,7 @@ describe('route protection', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
   });
 
-  it('shows the sign-in setup notice instead of pretending to work when Firebase is not configured', async () => {
+  it('shows the sign-in setup notice instead of pretending to work when Supabase is not configured', async () => {
     mockApi({}).install();
     renderApp('/login', fakeClient(null, { configured: false }));
     expect(await screen.findByText(/Sign-in isn.t set up yet/)).toBeInTheDocument();
@@ -71,6 +71,19 @@ describe('sign in', () => {
     await waitFor(() => expect(client.calls.signUp?.[0]).toEqual(['Asha', 'asha@example.test', 'goodpass1']));
   });
 
+  it('tells the user to confirm their email when Supabase requires it, instead of pretending they are signed in', async () => {
+    mockApi({}).install();
+    const client = fakeClient(null, { signUp: async () => ({ needsConfirmation: true }) });
+    const { router } = renderApp('/register', client);
+    await userEvent.type(await screen.findByLabelText('Name'), 'Asha');
+    await userEvent.type(screen.getByLabelText('Email'), 'asha@example.test');
+    await userEvent.type(screen.getByLabelText('Password'), 'goodpass1');
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+    expect(screen.getByText(/confirmation link to asha@example.test/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/register');
+  });
+
   it('sends a password reset email and does not reveal whether the account exists', async () => {
     mockApi({}).install();
     const client = fakeClient(null);
@@ -79,6 +92,32 @@ describe('sign in', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText(/If an account exists for nobody@example.test/)).toBeInTheDocument();
     expect(client.calls.reset?.[0]).toEqual(['nobody@example.test']);
+  });
+});
+
+describe('reset password page (link from email)', () => {
+  it('lets a user with a recovery session choose a new password, validating first', async () => {
+    mockApi({ 'GET /dashboard': DASHBOARD }).install();
+    const client = fakeClient();
+    renderApp('/reset-password', client);
+    await userEvent.type(await screen.findByLabelText('New password'), 'goodpass1');
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'different1');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByText('The two passwords do not match.')).toBeInTheDocument();
+    expect(client.calls.updatePassword).toBeUndefined();
+
+    await userEvent.clear(screen.getByLabelText('Confirm new password'));
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'goodpass1');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    await waitFor(() => expect(client.calls.updatePassword?.[0]).toEqual(['goodpass1']));
+    expect(await screen.findByRole('heading', { name: 'Password updated' })).toBeInTheDocument();
+  });
+
+  it('explains expired or used links and offers a new one', async () => {
+    mockApi({}).install();
+    renderApp('/reset-password', fakeClient(null));
+    expect(await screen.findByRole('heading', { name: 'Reset link expired' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Send a new link' })).toHaveAttribute('href', '/forgot-password');
   });
 });
 

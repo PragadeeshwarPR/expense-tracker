@@ -36,4 +36,5 @@ export function useRemoveDemoData() {
   });
 }
 
-export const deleteAccountData = () => apiFetch<void>('/me', { method: 'DELETE' });
+/** `identityDeleted` is false when the server has no Supabase service key, so the login itself remains. */
+export const deleteAccountData = () => apiFetch<{ deleted: boolean; identityDeleted: boolean }>('/me', { method: 'DELETE' });

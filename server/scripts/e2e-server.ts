@@ -1,17 +1,20 @@
 /**
  * DEVELOPMENT / TEST HARNESS ONLY — never deployed.
  *
- * Runs the real API against a real MongoDB, but swaps two external services that need credentials:
- *   • auth: accepts `Bearer test:<uid>[:<email>]` instead of Firebase ID tokens
+ * Runs the real API against a real PostgreSQL, but swaps two external services that need credentials:
+ *   • auth: accepts `Bearer test:<name>[:<email>]` instead of Supabase access tokens
  *   • assistant: a scripted engine that calls the real, user-scoped tools (no Gemini key needed)
  * Used to drive the web app end-to-end in a sandbox. Refuses to start when NODE_ENV=production.
  */
+import { createHash } from 'node:crypto';
+
 import { pino } from 'pino';
 
 import { createApp } from '../src/app';
 import { loadEnv } from '../src/config/env';
+import { connectDatabase, rawPool } from '../src/lib/db';
 import { AppError } from '../src/lib/errors';
-import { connectDatabase } from '../src/lib/db';
+import { migrate } from '../src/lib/migrate';
 import type { ChatEngine } from '../src/modules/assistant/engine';
 
 if (process.env.NODE_ENV === 'production') {
@@ -21,6 +24,11 @@ if (process.env.NODE_ENV === 'production') {
 
 const env = loadEnv({ ...process.env, NODE_ENV: 'development', CORS_ORIGINS: process.env.CORS_ORIGINS ?? 'http://localhost:5173' });
 const logger = pino({ level: 'warn' });
+
+function uuidFor(name: string): string {
+  const h = createHash('sha1').update(`et-test:${name}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 const engine: ChatEngine = {
   async run({ history, tools }) {
@@ -39,7 +47,8 @@ const engine: ChatEngine = {
   },
 };
 
-await connectDatabase(env.MONGODB_URI, logger);
+await connectDatabase(env.DATABASE_URL, logger, { max: 5 });
+await migrate(rawPool());
 const app = createApp({
   env,
   logger,
@@ -48,7 +57,7 @@ const app = createApp({
     async verify(token) {
       const m = /^test:([\w-]+)(?::(.+))?$/.exec(token);
       if (!m) throw AppError.unauthorized('Invalid or expired session. Please sign in again.');
-      return { uid: m[1]!, email: m[2] ?? `${m[1]}@example.test`, name: 'E2E Tester' };
+      return { uid: uuidFor(m[1]!), email: m[2] ?? `${m[1]}@example.test`, name: 'E2E Tester' };
     },
   },
 });

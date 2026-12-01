@@ -4,12 +4,14 @@ services:
     name: expense-tracker-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    region: singapore        # nearest Render region to India; use a Mumbai region on hosts that offer one
+    region: singapore        # nearest Render region to India; pick the Supabase region closest to it
     healthCheckPath: /api/v1/health
     envVars:
       - { key: NODE_ENV, value: production }
       - { key: TRUST_PROXY, value: "1" }
-      - { key: CORS_ORIGINS, sync: false }          # e.g. https://your-app.vercel.app
-      - { key: MONGODB_URI, sync: false }           # MongoDB Atlas connection string
-      - { key: FIREBASE_PROJECT_ID, sync: false }
-      - { key: GEMINI_API_KEY, sync: false }        # optional: enables the assistant
+      - { key: AUTO_MIGRATE, value: "true" }
+      - { key: CORS_ORIGINS, sync: false }                # e.g. https://your-app.vercel.app
+      - { key: DATABASE_URL, sync: false }                # Supabase "Session pooler" connection string
+      - { key: SUPABASE_URL, sync: false }                # https://<project-ref>.supabase.co
+      - { key: SUPABASE_SERVICE_ROLE_KEY, sync: false }   # optional: lets "Delete account" remove the login too
+      - { key: GEMINI_API_KEY, sync: false }              # optional: enables the assistant

@@ -19,12 +19,22 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1500),
   AUTH_FAILURE_LIMIT: z.coerce.number().int().positive().default(60),
-  MONGODB_URI: z
+  /** Postgres connection string (Supabase: use the *Session pooler* string for a long-running server). */
+  DATABASE_URL: z
     .string()
-    .min(1, 'MONGODB_URI is required')
-    .refine((v) => v.startsWith('mongodb://') || v.startsWith('mongodb+srv://'), 'MONGODB_URI must be a MongoDB URI'),
-  /** Firebase project id — the only Firebase setting the API needs (verifies ID tokens with Google's public keys). */
-  FIREBASE_PROJECT_ID: z.string().optional(),
+    .min(1, 'DATABASE_URL is required')
+    .refine((v) => /^postgres(ql)?:\/\//.test(v), 'DATABASE_URL must be a postgres:// connection string'),
+  /** PEM of the Supabase CA certificate; enables full TLS verification of the database server. */
+  DATABASE_SSL_CA: z.string().optional(),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+  /** Apply pending migrations when the server starts. */
+  AUTO_MIGRATE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  /** Supabase project URL, e.g. https://abcd1234.supabase.co. Tokens are verified against its public keys. */
+  SUPABASE_URL: z.string().url().optional(),
+  /** Only for projects still using the legacy HS256 JWT secret. */
+  SUPABASE_JWT_SECRET: z.string().optional(),
+  /** Secret key; lets account deletion also remove the Supabase login. Server-only. */
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().optional(),
 });
@@ -45,8 +55,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.NODE_ENV === 'production' && env.CORS_ORIGINS.length === 0) {
     throw new Error('Invalid environment configuration:\n  - CORS_ORIGINS: required in production');
   }
-  if (env.NODE_ENV === 'production' && !env.FIREBASE_PROJECT_ID) {
-    throw new Error('Invalid environment configuration:\n  - FIREBASE_PROJECT_ID: required in production');
+  if (env.NODE_ENV === 'production' && !env.SUPABASE_URL) {
+    throw new Error('Invalid environment configuration:\n  - SUPABASE_URL: required in production');
   }
   return env;
 }

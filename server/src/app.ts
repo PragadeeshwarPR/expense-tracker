@@ -97,7 +97,7 @@ export function createApp({ env, logger, verifier, chatEngine }: AppDeps): Expre
 
   // Everything below requires a verified identity; handlers only ever use req.user.id for data access.
   api.use(requireAuth(verifier));
-  api.use('/me', meRouter());
+  api.use('/me', meRouter({ env }));
   api.use('/categories', categoriesRouter());
   api.use('/transactions', transactionsRouter());
   api.use('/dashboard', dashboardRouter());

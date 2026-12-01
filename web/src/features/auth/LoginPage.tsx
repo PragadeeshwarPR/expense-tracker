@@ -19,7 +19,7 @@ export function LoginPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (await signIn.run(email.trim(), password)) navigate(from, { replace: true });
+    if ((await signIn.run(email.trim(), password)).ok) navigate(from, { replace: true });
   }
 
   return (
@@ -42,7 +42,7 @@ export function LoginPage() {
         </Button>
       </form>
       <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
-      <Button variant="outline" className="w-full" disabled={google.pending || !client.configured} onClick={async () => { if (await google.run()) navigate(from, { replace: true }); }}>
+      <Button variant="outline" className="w-full" disabled={google.pending || !client.configured} onClick={async () => { if ((await google.run()).ok) navigate(from, { replace: true }); }}>
         <GoogleIcon /> Continue with Google
       </Button>
       <p className="mt-6 text-center text-sm text-muted-foreground">

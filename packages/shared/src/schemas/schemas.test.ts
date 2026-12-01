@@ -28,7 +28,7 @@ describe('transactionCreateSchema', () => {
     amountMinor: 45000,
     date: '2026-11-20',
     description: '  Groceries  ',
-    categoryId: '64b7f0c2a1b2c3d4e5f60718',
+    categoryId: '0b6f7d52-3c0e-4f43-9d1b-6a5f3e2c1b90',
   };
 
   it('accepts a valid payload, trims strings and defaults payment method', () => {

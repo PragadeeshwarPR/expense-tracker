@@ -58,7 +58,7 @@ describe('transaction CRUD', () => {
   });
 
   it('ignores attempts to set server-controlled fields', async () => {
-    const res = await alice.post('/api/v1/transactions').send(base({ userId: '64b7f0c2a1b2c3d4e5f60718', isDemo: true, source: { adapter: 'csv' }, fingerprint: 'x' }));
+    const res = await alice.post('/api/v1/transactions').send(base({ userId: '0b6f7d52-3c0e-4f43-9d1b-6a5f3e2c1b90', isDemo: true, source: { adapter: 'csv' }, fingerprint: 'x' }));
     expect(res.status).toBe(201);
     expect(res.body.isDemo).toBe(false);
     expect(res.body.source.adapter).toBe('manual');
@@ -159,7 +159,7 @@ describe('data isolation between users', () => {
 
   it('rejects malformed ids with a clean 422/404', async () => {
     expect((await alice.get('/api/v1/transactions/not-an-id')).status).toBe(422);
-    expect((await alice.get('/api/v1/transactions/64b7f0c2a1b2c3d4e5f60718')).status).toBe(404);
+    expect((await alice.get('/api/v1/transactions/0b6f7d52-3c0e-4f43-9d1b-6a5f3e2c1b90')).status).toBe(404);
   });
 });
 

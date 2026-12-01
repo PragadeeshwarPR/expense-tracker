@@ -1,11 +1,11 @@
-import { categoryCreateSchema, categoryUpdateSchema, objectIdSchema } from '@expense-tracker/shared';
+import { categoryCreateSchema, categoryUpdateSchema, idSchema } from '@expense-tracker/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
 import { validate } from '../../middleware/validate';
 import { createCategory, deleteCategory, listCategories, toCategoryDTO, updateCategory } from './service';
 
-const idParams = z.object({ id: objectIdSchema });
+const idParams = z.object({ id: idSchema });
 
 export function categoriesRouter(): Router {
   const r = Router();
